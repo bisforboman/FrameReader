@@ -7,6 +7,16 @@ a major version. What's merged but not released yet is in changes/framereader/ (
 Up to 2.1.0, FrameReader was released together with ShotDetector at the same version: those versions' changes are in
 ShotDetector's [CHANGELOG.md](../../CHANGELOG.md), each marked "FrameReader:".
 
+## 2.29.0 – 2026-12-25
+
+Decoded frames say whether they're interlaced, for callers that convert the planes themselves.
+
+### New
+
+- `FrameDecoder.Interlaced` and `TopFieldFirst`, and the same on `DecodedFrame`: each frame's own field flags (ffprobe's
+  `interlaced_frame` and `top_field_first`), for callers that convert its planes themselves as
+  `BgrConverter.InterlacedByField` does.
+
 ## 2.28.0 – 2026-12-25
 
 FFmpeg 8.1.4 in FrameReader.Native, with its security fixes; BgrConverter can convert interlaced frames field by field; a security policy and SBOMs.
