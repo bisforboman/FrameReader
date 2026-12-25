@@ -130,7 +130,8 @@ public class VideoFrameReaderTests
 
     // MaxWidth: ffmpeg's scale='min(N,iw)':-2, on the frame after autorotate (a 320x240 stream shown at 90 degrees is
     // 240 wide), an odd size, and a height whose -2 rounding is a tie (320x241: 120.5 rounds up); never upscaled, and
-    // a height that rounds to 0 (a width of 1) is the input's, as libavfilter fills it in.
+    // a height that rounds to 0 (a width of 1) is the input's, as libavfilter filled it in until FFmpeg 8.1.4, whose
+    // scale refuses it: ffmpeg is given that height there, which every version takes.
     [Theory]
     [InlineData("rotated.mov", 320, 240, "-display_rotation 90", new[] { 101, 160, 240, 1280 })]
     [InlineData("odd.mkv", 321, 241, "", new[] { 1, 200, 321, 1280 })]
@@ -149,7 +150,8 @@ public class VideoFrameReaderTests
             {
                 foreach (var (format, ffmpegName) in new[] { (FrameFormat.Bgr24, "bgr24"), (FrameFormat.Yuv420p, "yuv420p") })
                 {
-                    string vf = $"scale='min({max},iw)':-2:flags=bicubic,format={ffmpegName}";
+                    string scale = max == 1 ? $"1:{h}" : $"'min({max},iw)':-2";
+                    string vf = $"scale={scale}:flags=bicubic,format={ffmpegName}";
                     byte[] expected = Run("-v", "error", "-i", path, "-vf", vf, "-f", "rawvideo", "-");
                     string size = OutputSize(path, vf);
                     var actual = new MemoryStream();

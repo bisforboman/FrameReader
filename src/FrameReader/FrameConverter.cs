@@ -114,7 +114,8 @@ internal sealed unsafe class FrameConverter : IDisposable
 
         // scale's -2: av_rescale(w, ih, iw * 2) * 2, the division rounded to nearest (halves away from zero), so an
         // odd height becomes even even when the width stays. A height that comes out 0 (a frame over twice as wide as
-        // tall per pixel of the cap) is the input's, as libavfilter fills in a link's missing size.
+        // tall per pixel of the cap) is the input's, as libavfilter filled in a link's missing size until FFmpeg 8.1.4,
+        // whose scale refuses it.
         int outWidth = Math.Min(max, width);
         long twice = 2L * width;
         int outHeight = (int)((outWidth * (long)height + twice / 2) / twice * 2);
