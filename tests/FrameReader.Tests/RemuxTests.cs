@@ -125,7 +125,7 @@ public class RemuxTests
                 End = endMs >= 0 ? TimeSpan.FromMilliseconds(endMs) : null,
                 Bitexact = true,
             });
-            if (source == "in.ts" && output == "cut.mp4" && WritesShortEsds(ExecutableVersion()) != WritesShortEsds(global::FFmpeg.AutoGen.ffmpeg.av_version_info()))
+            if (source == "in.ts" && output == "cut.mp4" && TestLibraries.OnlyOneSideHas(new Version(8, 1, 4)))
             {
                 string[] packets = Packets(expected);
                 Assert.NotEmpty(packets);
@@ -145,12 +145,6 @@ public class RemuxTests
         }
 
         static string Seconds(int ms) => (ms / 1000.0).ToString(System.Globalization.CultureInfo.InvariantCulture);
-
-        // "8.1.4", or BtbN's "n8.1.4-9-g29e619e767-20261231".
-        static bool WritesShortEsds(string version) =>
-            Version.Parse(System.Text.RegularExpressions.Regex.Match(version, @"\d+\.\d+(\.\d+)?").Value) >= new Version(8, 1, 4);
-
-        static string ExecutableVersion() => Ffmpeg("-version").Split(' ')[2];
 
         // Every packet's stream, timestamps, duration, size and checksum, without framecrc's header (it has the extradata's).
         static string[] Packets(string path) =>

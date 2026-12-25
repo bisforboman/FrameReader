@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using FrameReader;
 
 /// <summary>
@@ -80,7 +81,9 @@ public class VideoFrameReaderTests
 
     // Odd sizes (issue #656): a frame whose width or height is odd, at its own size (swscale's unscaled copy for Yuv420p
     // from a 4:2:0 source) and scaled to another odd size, from 4:2:0 and 4:2:2 sources, is ffmpeg's rawvideo byte for
-    // byte, the last half-size chroma row and column included.
+    // byte, the last half-size chroma row and column included. Until FFmpeg 8.1.4 swscale's C converter left the last
+    // column of a 4:2:0 frame of odd width and even height black in Bgr24, at its own size (ARM; x86's SIMD wrote it),
+    // so while only one of the executable and the libraries has the fix, that column is left out there.
     [Theory]
     [InlineData(321, 241, "yuv420p")]
     [InlineData(320, 241, "yuv420p")]
@@ -117,6 +120,16 @@ public class VideoFrameReaderTests
                     }
 
                     Assert.Equal(10, frames);
+                    if (size is null && format == FrameFormat.Bgr24 && w % 2 == 1 && h % 2 == 0
+                        && RuntimeInformation.ProcessArchitecture == Architecture.Arm64 && TestLibraries.OnlyOneSideHas(new Version(8, 1, 4)))
+                    {
+                        byte[] got = actual.ToArray();
+                        Assert.Equal(expected.Length, got.Length);
+                        for (int at = 0; at < got.Length; at += w * 3)
+                            Assert.True(expected.AsSpan(at, (w - 1) * 3).SequenceEqual(got.AsSpan(at, (w - 1) * 3)), $"{w}x{h} {pixelFormat} {format}: row {at / (w * 3)} differs");
+                        continue;
+                    }
+
                     Assert.True(expected.AsSpan().SequenceEqual(actual.ToArray()),
                         $"{w}x{h} {pixelFormat} {format} {scale}: {expected.Length} bytes from ffmpeg, {actual.Length} read; first difference at {FirstDifference(expected, actual.ToArray())}");
                 }
