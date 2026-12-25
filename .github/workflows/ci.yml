@@ -390,9 +390,9 @@ jobs:
         run: |
           # The first of the parity matrix's scenedetect releases (the default) and its OpenCV wheel.
           sv=$(grep -oP "^\s*scenedetect: \['\K[0-9.]+" .github/workflows/ci.yml | head -1)
-          cv=$(grep -oP 'opencv-python-headless==\K[0-9.]+' .github/workflows/ci.yml | head -1)
+          cv=$(grep -oP 'opencv-python(-headless)?==[0-9.]+' .github/workflows/ci.yml | head -1)
           [ -n "$sv" ] && [ -n "$cv" ] || { echo "::error::No scenedetect or OpenCV version in ShotDetector's ci.yml"; exit 1; }
-          pip install "scenedetect==$sv" "opencv-python-headless==$cv"
+          pip install "scenedetect==$sv" "$cv"
           echo "version=$sv" >> "$GITHUB_OUTPUT"
           echo "key=shotdetector-samples-$(sha256sum < tools/make-samples.ps1 | cut -c1-16)-ffmpeg9.0" >> "$GITHUB_OUTPUT"
 

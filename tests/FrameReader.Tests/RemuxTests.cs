@@ -9,7 +9,7 @@ public class RemuxTests
 {
     static readonly string? Libs = TestLibraries.Load();
 
-    static void Ffmpeg(params string[] args)
+    static string Ffmpeg(params string[] args)
     {
         var psi = new ProcessStartInfo(Path.Combine(Libs!, OperatingSystem.IsWindows() ? "ffmpeg.exe" : "ffmpeg"))
         { RedirectStandardOutput = true, RedirectStandardError = true };
@@ -17,9 +17,10 @@ public class RemuxTests
             psi.ArgumentList.Add(a);
         using var p = Process.Start(psi)!;
         var stderr = p.StandardError.ReadToEndAsync();
-        p.StandardOutput.ReadToEnd();
+        string output = p.StandardOutput.ReadToEnd();
         p.WaitForExit();
         Assert.True(p.ExitCode == 0, stderr.Result);
+        return output;
     }
 
     // Sources: H.264 (x264 in the test's ffmpeg) or MPEG-4 Part 2 video with AAC or MP3 audio, a second audio stream with
@@ -88,6 +89,8 @@ public class RemuxTests
     // keyframe-aligned where there are B-frames and GOPs (H.264, MPEG-2), exact where every frame is a keyframe (DV,
     // FFV1 with -g 1 and PCM), the MPEG-TS input's start time not 0. -1: not set. DV in AVI and as raw .dv (the dv
     // muxer, which takes its audio as 48 kHz stereo PCM and writes it into the DV frames), each way and whole.
+    // FFmpeg 8.1.4's mov muxer leaves the extradata of MPEG-2 video and MP2 out of their esds, so while only one of the
+    // executable and the libraries has it, that MP4 is compared by its packets and timestamps rather than its bytes.
     [Theory]
     [InlineData("in.mp4", "-c:v libx264 -g 12 -bf 2 -c:a aac", "cut.mp4", 1300, 2600)]
     [InlineData("in.mp4", "-c:v libx264 -g 12 -bf 2 -c:a aac", "cut.mkv", 1300, -1)]
@@ -122,6 +125,14 @@ public class RemuxTests
                 End = endMs >= 0 ? TimeSpan.FromMilliseconds(endMs) : null,
                 Bitexact = true,
             });
+            if (source == "in.ts" && output == "cut.mp4" && TestLibraries.OnlyOneSideHas(new Version(8, 1, 4)))
+            {
+                string[] packets = Packets(expected);
+                Assert.NotEmpty(packets);
+                Assert.Equal(packets, Packets(actual));
+                return;
+            }
+
             byte[] want = File.ReadAllBytes(expected), got = File.ReadAllBytes(actual);
             int first = 0;
             while (first < Math.Min(want.Length, got.Length) && want[first] == got[first])
@@ -134,6 +145,10 @@ public class RemuxTests
         }
 
         static string Seconds(int ms) => (ms / 1000.0).ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+        // Every packet's stream, timestamps, duration, size and checksum, without framecrc's header (it has the extradata's).
+        static string[] Packets(string path) =>
+            [.. Ffmpeg("-v", "error", "-i", path, "-map", "0", "-c", "copy", "-f", "framecrc", "-").Split('\n').Where(l => !l.StartsWith('#'))];
     }
 
     // Chapters move with Start as ffmpeg moves them: those that end before it are left out, the one it falls in starts at 0.
