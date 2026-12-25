@@ -7,6 +7,36 @@ a major version. What's merged but not released yet is in changes/framereader/ (
 Up to 2.1.0, FrameReader was released together with ShotDetector at the same version: those versions' changes are in
 ShotDetector's [CHANGELOG.md](../../CHANGELOG.md), each marked "FrameReader:".
 
+## 2.28.0 – 2026-12-25
+
+FFmpeg 8.1.4 in FrameReader.Native, with its security fixes; BgrConverter can convert interlaced frames field by field; a security policy and SBOMs.
+
+### New
+
+- `BgrConverter.InterlacedByField`: frames flagged interlaced are converted field by field, the bytes ffmpeg's
+  `scale=interl=-1` gives, and OpenCV with FFmpeg 9 (opencv-python 5.1). Only 4:2:0's chroma differs from the default
+  (as progressive frames), unless the frame is also scaled. Whole frames and `Convert(rows, …)`.
+- A security policy ([SECURITY.md](https://github.com/bisforboman/FrameReader/blob/main/SECURITY.md)): which versions
+  get fixes, how to report a vulnerability privately, and how fast fixes ship (high and critical within 30 days).
+  What protects the packages and how to check it: docs/security.md.
+- The `FrameReader` package carries an SPDX SBOM (`_manifest/spdx_2.2/manifest.spdx.json`), and every GitHub release
+  attaches the SBOMs of `FrameReader` and of each `FrameReader.Native.<rid>`, `FrameReader`'s with a signed
+  attestation (`gh attestation verify <nupkg> --repo bisforboman/FrameReader --predicate-type https://spdx.dev/Document/v2.2`).
+
+### Fixed
+
+- `FrameReader.Native.<rid>`: FFmpeg 8.1.4 (from 8.1.3), which fixes four high-severity CVEs that reach our build:
+  - CVE-2026-125241: a crafted FLIC (.fli, .flc) file could write past the end of a frame.
+  - CVE-2026-125239: a crafted HEVC file could write past a buffer with `HardwareDecoding` on Windows.
+  - CVE-2026-107696: an RTSP server could redirect a reader forever.
+  - CVE-2026-135709: writing an Ogg file could corrupt memory when an allocation failed.
+- `FrameReader.Native.<rid>`: dav1d 1.5.5 (from 1.5.4) and, on Linux, OpenSSL 3.5.10 (from 3.5.9).
+- On ARM, the last column of a 4:2:0 frame of odd width and even height was black when read as `Bgr24` at its own size
+  (FFmpeg's fix, in 8.1.4).
+- Two results change with FFmpeg 8.1.4, as ffmpeg's own do: `Remux.Copy` writes an MP4 with MPEG-2 video or MP2 audio
+  without the extra codec data players don't need, and `ImageFilterOptions.MaxWidth` so small that the height rounds to
+  0 fails instead of keeping the input's height.
+
 ## 2.27.0 – 2026-11-22
 
 DV captures copied and trimmed as .dv: the raw dv muxer in FrameReader.Native and Remux.Copy's Start and End; ReadAhead converts ahead.
