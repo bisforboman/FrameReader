@@ -44,6 +44,12 @@ public sealed unsafe class DecodedFrame : IDisposable
     /// <summary>The decoder's picture type for this frame (FFmpeg's <c>pict_type</c>: I, P, B ...).</summary>
     public PictureType PictureType => (PictureType)Frame->pict_type;
 
+    /// <summary>Whether the frame is flagged interlaced, as <see cref="FrameDecoder.Interlaced"/> gave it.</summary>
+    public bool Interlaced => (Frame->flags & ffmpeg.AV_FRAME_FLAG_INTERLACED) != 0;
+
+    /// <summary>Whether the frame's top field comes first, as <see cref="FrameDecoder.TopFieldFirst"/> gave it.</summary>
+    public bool TopFieldFirst => (Frame->flags & ffmpeg.AV_FRAME_FLAG_TOP_FIELD_FIRST) != 0;
+
     /// <summary>Whether the samples are full range: the frame's colour range is pc (JPEG), or its format a yuvj one.</summary>
     internal bool FullRange => Frame->color_range == AVColorRange.AVCOL_RANGE_JPEG || PixelFormat.StartsWith("yuvj", StringComparison.Ordinal);
 

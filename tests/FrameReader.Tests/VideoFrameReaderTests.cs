@@ -279,6 +279,7 @@ public class VideoFrameReaderTests
                 using var progressive = new BgrConverter(decoder);
                 for (; decoder.Next(); frames++)
                 {
+                    Assert.Equal((field != "setfield=prog", field == "setfield=tff"), (decoder.Interlaced, decoder.TopFieldFirst));
                     var bgr = whole.Convert(out int stride);
                     for (int y = 0; y < height; y++)
                         Assert.True(bgr.Slice(y * stride, Row).SequenceEqual(expected.AsSpan(frames * frame + y * Row, Row)), $"{name}: frame {frames}, row {y}");
@@ -309,6 +310,7 @@ public class VideoFrameReaderTests
             for (int i = 0; i < taken.Count; i++)
             {
                 using var f = taken[i];
+                Assert.Equal((field != "setfield=prog", field == "setfield=tff"), (f.Interlaced, f.TopFieldFirst));
                 var sampled = own.Convert(f, rows, out int stride);
                 foreach (int y in rows)
                     Assert.True(sampled.Slice(y * stride, Row).SequenceEqual(expected.AsSpan(i * frame + y * Row, Row)), $"{name}: taken frame {i}, row {y} alone");

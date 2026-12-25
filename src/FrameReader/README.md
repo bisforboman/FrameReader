@@ -659,7 +659,8 @@ ffprobe does. **The advanced layer:** `FrameDecoder` is the lower level, decoded
 `CopyRows`, only the rows you read, which with a row deinterlacer are the only ones deinterlaced), with
 seeking, `HasFrameThreads(codec)` to tell whether a codec's decoder decodes several frames at once (where more threads
 than CPUs can pay), and each frame's own chroma location and colour tags (`ChromaLocation`, `ColorSpace`, `ColorRange`: the
-decoder's, where `VideoStreamInfo` gives a container's header, which can say otherwise). `BgrConverter` turns its current frame into BGR at its own size, the bytes `-vf scale,format=bgr24` gives
+decoder's, where `VideoStreamInfo` gives a container's header, which can say otherwise) and field flags (`Interlaced`,
+`TopFieldFirst`; a taken frame has them too). `BgrConverter` turns its current frame into BGR at its own size, the bytes `-vf scale,format=bgr24` gives
 (OpenCV's too); `Convert(rows, out stride)` converts only the slices holding the rows you read, for when you sample a
 few rows of each frame (ShotDetector reads its resize's rows this way). Interlaced frames are converted as progressive
 ones, as ffmpeg does by default; `InterlacedByField = true` converts each field on its own, as `scale=interl=-1` and
