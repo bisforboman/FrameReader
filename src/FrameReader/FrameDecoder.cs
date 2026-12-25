@@ -1077,6 +1077,19 @@ public sealed unsafe class FrameDecoder : IDisposable
         : ffmpeg.av_color_range_name(_frame->color_range);
 
     /// <summary>
+    /// Whether the current frame is flagged interlaced (FFmpeg's AV_FRAME_FLAG_INTERLACED, ffprobe's interlaced_frame):
+    /// each frame's own, where <see cref="VideoStreamInfo.FieldOrder"/> is one value for a stream whose frames can differ.
+    /// False once deinterlaced. What <see cref="BgrConverter.InterlacedByField"/> goes by.
+    /// </summary>
+    public bool Interlaced => (_frame->flags & ffmpeg.AV_FRAME_FLAG_INTERLACED) != 0;
+
+    /// <summary>
+    /// Whether the current frame's top field comes first (FFmpeg's AV_FRAME_FLAG_TOP_FIELD_FIRST, ffprobe's
+    /// top_field_first); says something only of an <see cref="Interlaced"/> frame.
+    /// </summary>
+    public bool TopFieldFirst => (_frame->flags & ffmpeg.AV_FRAME_FLAG_TOP_FIELD_FIRST) != 0;
+
+    /// <summary>
     /// One plane of the current frame (0: luma or the packed pixels; 1, 2: chroma; 3: alpha), its rows
     /// <paramref name="stride"/> bytes apart; valid until the next <see cref="Next"/>.
     /// </summary>
