@@ -242,6 +242,87 @@ public class VideoFrameReaderTests
         }
     }
 
+    // InterlacedByField: frames flagged interlaced are ffmpeg's scale=interl=-1 (each field converted on its own), whole,
+    // row by row and as taken frames; scaled too (Size). On 4:2:0 that isn't the default's bytes; on 4:2:2, and for frames
+    // not flagged, it is. 10-bit interpolates chroma, so its siting and the bottom field's offset show there; an odd
+    // height gives fields of different heights.
+    [Theory]
+    [InlineData("tff.mkv", "-c:v mpeg2video -flags +ilme+ildct", "setfield=tff", 240, ":in_chroma_loc=left", true)]
+    [InlineData("bff.mkv", "-c:v mpeg2video -flags +ilme+ildct", "setfield=bff", 240, ":in_chroma_loc=left", true)]
+    [InlineData("odd.mkv", "-c:v ffv1 -pix_fmt yuv420p", "setfield=tff", 241, "", true)]
+    [InlineData("10bit.mkv", "-c:v ffv1 -pix_fmt yuv420p10le -chroma_sample_location left", "setfield=tff", 240, ":in_chroma_loc=left", true)]
+    [InlineData("10bit-topleft.mkv", "-c:v ffv1 -pix_fmt yuv420p10le -chroma_sample_location topleft", "setfield=tff", 240, ":in_chroma_loc=topleft", true)]
+    [InlineData("422.mkv", "-c:v ffv1 -pix_fmt yuv422p", "setfield=tff", 240, "", false)]
+    [InlineData("progressive.mkv", "-c:v ffv1 -pix_fmt yuv420p", "setfield=prog", 240, "", false)]
+    public void InterlacedByFieldIsFfmpegsInterlacedScale(string name, string encode, string field, int height, string siting, bool differs)
+    {
+        if (Libs is null)
+            return;
+        string dir = Directory.CreateTempSubdirectory("framereader-interl-").FullName;
+        try
+        {
+            string path = Path.Combine(dir, name);
+            Run(["-v", "error", "-y", "-f", "lavfi", "-i", $"testsrc2=s=320x240:r=25:d=0.4,scale=320:{height},format=yuv444p,{field}", .. encode.Split(' '), path]);
+            byte[] expected = Run("-v", "error", "-i", path, "-vf", $"scale=interl=-1:flags=bicubic{siting},format=bgr24", "-f", "rawvideo", "-");
+            byte[] scaled = Run("-v", "error", "-i", path, "-vf", $"scale=240:180:interl=-1:flags=bicubic{siting},format=bgr24", "-f", "rawvideo", "-");
+            int[] rows = [0, 1, 7, 100, 101, 102, 200, height - 1];
+            int[][] subsets = [rows, [6, 100], [7, 101]]; // both fields' rows, the top field's alone, the bottom field's alone
+            const int Row = 320 * 3;
+            int frames = 0, frame = Row * height;
+            bool same = true;
+            var taken = new List<DecodedFrame>();
+            using (var decoder = new FrameDecoder(path, new FrameDecoderOptions()))
+            {
+                using var whole = new BgrConverter(decoder) { InterlacedByField = true };
+                using var some = new BgrConverter(decoder) { InterlacedByField = true };
+                using var small = new BgrConverter(decoder) { InterlacedByField = true, Size = (240, 180) };
+                using var progressive = new BgrConverter(decoder);
+                for (; decoder.Next(); frames++)
+                {
+                    var bgr = whole.Convert(out int stride);
+                    for (int y = 0; y < height; y++)
+                        Assert.True(bgr.Slice(y * stride, Row).SequenceEqual(expected.AsSpan(frames * frame + y * Row, Row)), $"{name}: frame {frames}, row {y}");
+                    foreach (int[] subset in subsets)
+                    {
+                        var sampled = some.Convert(subset, out stride);
+                        foreach (int y in subset)
+                            Assert.True(sampled.Slice(y * stride, Row).SequenceEqual(expected.AsSpan(frames * frame + y * Row, Row)), $"{name}: frame {frames}, row {y} alone");
+                    }
+
+                    bgr = small.Convert(out stride);
+                    for (int y = 0; y < 180; y++)
+                        Assert.True(bgr.Slice(y * stride, 720).SequenceEqual(scaled.AsSpan(frames * 720 * 180 + y * 720, 720)), $"{name}: frame {frames}, row {y} scaled");
+
+                    // The default is untouched by the other converters' flags: as progressive.
+                    bgr = progressive.Convert(out stride);
+                    for (int y = 0; y < height; y++)
+                        same &= bgr.Slice(y * stride, Row).SequenceEqual(expected.AsSpan(frames * frame + y * Row, Row));
+                    taken.Add(decoder.TakeFrame());
+                }
+            }
+
+            Assert.Equal(10, frames);
+            Assert.Equal(differs, !same);
+
+            // Taken frames, after the decoder: whole and row by row.
+            using var own = new BgrConverter { InterlacedByField = true };
+            for (int i = 0; i < taken.Count; i++)
+            {
+                using var f = taken[i];
+                var sampled = own.Convert(f, rows, out int stride);
+                foreach (int y in rows)
+                    Assert.True(sampled.Slice(y * stride, Row).SequenceEqual(expected.AsSpan(i * frame + y * Row, Row)), $"{name}: taken frame {i}, row {y} alone");
+                var bgr = own.Convert(f, out stride);
+                for (int y = 0; y < height; y++)
+                    Assert.True(bgr.Slice(y * stride, Row).SequenceEqual(expected.AsSpan(i * frame + y * Row, Row)), $"{name}: taken frame {i}, row {y}");
+            }
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+        }
+    }
+
     // DecodedFrame: every frame taken (a reference, not a copy) and kept past later Next calls and the decoder's
     // Dispose, then converted by a converter of its own: still ffmpeg's bgr24, whole and row by row. Rotated (the
     // decoder's own buffer, which a taken frame must not see rewritten) and a stream growing mid-way (KeepFirstSize)
