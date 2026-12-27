@@ -11,6 +11,18 @@ Status: **Open**, **In progress**, **Maybe**; finished rows (in backlog-done.md)
 
 ## Next
 
+- Triage the high and critical native CVEs: for each one in the "Native CVEs (FrameReader.Native)" issue (#39), whether it reaches our FFmpeg build at the version we ship, with the reason written down
+  - Why: SECURITY.md gives 30 days for those that reach us, and on 2026-12-27 36 such issues were open without an assessment, with 16 more in #39 that have no issue yet (native-cves.yml files at most 10 a run). FFmpeg 8.1.4 (2.28.0) fixed four; no decoder or parser is disabled in tools/native/build-ffmpeg.sh, so a CVE in one can reach us
+  - Status: In progress
+
+- Move to FFmpeg 9's libraries (FFmpeg.AutoGen 9, Native packages on 9.0.x)
+  - Why: it waited for opencv-python's Linux wheels to bundle FFmpeg 9, since ShotDetector's scenedetect parity needs OpenCV's FFmpeg (the owner, 2026-10-14); 5.1.0.95 (2026-11-17) does (libavcodec 63). The NVD gives 9.0 as the fix for some CVEs listed against 8.1. It drops system FFmpeg 8 in-process, so how, and as which version, is the owner's decision first. ShotDetector's backlog has the same row
+  - Status: Open
+
+- native_cves.py: a checked-in list of CVEs judged not to reach our build, each with its reason, which the weekly check shows apart and files no issue for
+  - Why: most FFmpeg CVEs are in filters, encoders and hardware paths our build leaves out, or need a 32-bit or big-endian machine; without a record each is judged again, and they fill the 10 issues a run that ones that do reach us need
+  - Status: Open
+
 - The tape splitter: .dv recordings from a .dv capture with FrameReader.Native's `dv` muxer
   - Why: the native build has the raw `dv` muxer since the rebuild with zlib 1.4 (#22), released in 2.27.0 (2026-11-22), but examples/TapeSplitter's README, `TapeScan`'s doc comment and its test still say it has none and send a .dv capture's recordings into AVI (`--as avi`). Say .dv works, and test `--write` of a DV capture as .dv against ffmpeg's files. Left out of #22 because issue #23's session was editing the splitter then
   - Status: Open
@@ -40,10 +52,6 @@ Status: **Open**, **In progress**, **Maybe**; finished rows (in backlog-done.md)
   - Status: Open
 
 ## Waiting
-
-- Move to FFmpeg 9's libraries (FFmpeg.AutoGen 9, Native packages on 9.0.x) when opencv-python's Linux wheels bundle FFmpeg 9
-  - Why: ShotDetector's scenedetect parity needs OpenCV's FFmpeg; moving earlier risks bytes OpenCV doesn't give, and drops system FFmpeg 8 in-process. ShotDetector's backlog has the same row
-  - Status: Waiting (2026-10-14: FFmpeg.AutoGen 9.0.1.1 is out; opencv-python still bundles libavcodec 62; the owner: wait for OpenCV)
 
 - The owner files the FFmpeg yadif report (docs/ffmpeg-yadif-16bit-report.md)
   - Why: FFmpeg 8.1's x86 yadif at 9-16 bits races between slice threads, so every run gives another picture; FrameReader runs it on one thread there, which a fix upstream would make unneeded. A public post from the owner's account: theirs to file, never a session's
@@ -129,4 +137,8 @@ Status: **Open**, **In progress**, **Maybe**; finished rows (in backlog-done.md)
 
 - A performance check on pull requests: a short ReadPaths run timed against `ffmpeg -f null` in the same job, as an annotation when the ratio worsens, not a failing check
   - Why: frame-reader-bench.yml runs weekly, so a slower path shows only after it merged; the ratio to ffmpeg in one job evens out how fast the runner is, though shared runners are noisy, so it informs rather than gates
+  - Status: Maybe
+
+- release.yml opens the API baseline pull request itself, instead of a reminder issue
+  - Why: the reminders are easy to miss: 2.27.0's and 2.28.0's (#34, #90) were still open when 2.29.0 was out, with `FrameReaderApiBaselineVersion` at 2.26.0, so packing didn't check the API added since. A pull request opened with the workflow's own token doesn't start CI, so it needs a way round that
   - Status: Maybe
