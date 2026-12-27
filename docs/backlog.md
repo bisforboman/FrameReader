@@ -11,16 +11,16 @@ Status: **Open**, **In progress**, **Maybe**; finished rows (in backlog-done.md)
 
 ## Next
 
-- Triage the high and critical native CVEs: for each one in the "Native CVEs (FrameReader.Native)" issue (#39), whether it reaches our FFmpeg build at the version we ship, with the reason written down
-  - Why: SECURITY.md gives 30 days for those that reach us, and on 2026-12-27 36 such issues were open without an assessment, with 16 more in #39 that have no issue yet (native-cves.yml files at most 10 a run). FFmpeg 8.1.4 (2.28.0) fixed four; no decoder or parser is disabled in tools/native/build-ffmpeg.sh, so a CVE in one can reach us
-  - Status: In progress
+- The two medium CVEs that reach our build and FFmpeg 8.1.4 doesn't fix: CVE-2026-125224 (a Vorbis stream with invalid extradata is parsed again for every packet, using up CPU) and CVE-2026-125243 (a 16-bit JPEG-LS image with line interleaving gives leftover memory as picture)
+  - Why: SECURITY.md gives 90 days from upstream's fix: 2027-02-01 for 125243 (60bc31fcf6, 2026-11-03, in no FFmpeg release on 2026-12-27) and 2027-02-03 for 125224 (90f5e61a1d, 2026-11-05, in 9.0.3 and 9.1). The owner, 2026-12-27: move to FFmpeg 8.1.5 if it's out with both by mid-January, else patch our build (a rebuild of every platform, and a release)
+  - Status: Open; decide by 2027-01-15
 
 - Move to FFmpeg 9's libraries (FFmpeg.AutoGen 9, Native packages on 9.0.x)
   - Why: it waited for opencv-python's Linux wheels to bundle FFmpeg 9, since ShotDetector's scenedetect parity needs OpenCV's FFmpeg (the owner, 2026-10-14); 5.1.0.95 (2026-11-17) does (libavcodec 63). The NVD gives 9.0 as the fix for some CVEs listed against 8.1. It drops system FFmpeg 8 in-process, so how, and as which version, is the owner's decision first. ShotDetector's backlog has the same row
   - Status: Open
 
 - native_cves.py: a checked-in list of CVEs judged not to reach our build, each with its reason, which the weekly check shows apart and files no issue for
-  - Why: most FFmpeg CVEs are in filters, encoders and hardware paths our build leaves out, or need a 32-bit or big-endian machine; without a record each is judged again, and they fill the 10 issues a run that ones that do reach us need
+  - Why: most FFmpeg CVEs are in filters, encoders and hardware paths our build leaves out, or need a 32-bit or big-endian machine; without a record each is judged again, and they fill the 10 issues a run that ones that do reach us need. The 2026-12-27 triage left 16 high or critical ones with no issue for its next runs to file: six fixed in 8.1.4 (CVE-2026-135737 to 135740, 135742, 135743; the NVD's range doesn't say so) and ten in filters we don't build (CVE-2026-151019, 151021, 151025, 151029, 151034 to 151036, 151040 to 151042)
   - Status: Open
 
 - The tape splitter: .dv recordings from a .dv capture with FrameReader.Native's `dv` muxer
