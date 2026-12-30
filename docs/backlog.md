@@ -15,6 +15,10 @@ Status: **Open**, **In progress**, **Maybe**; finished rows (in backlog-done.md)
   - Why: SECURITY.md gives 90 days from upstream's fix: 2027-02-01 for 125243 (60bc31fcf6, 2026-11-03, in no FFmpeg release on 2026-12-27) and 2027-02-03 for 125224 (90f5e61a1d, 2026-11-05, in 9.0.3 and 9.1). The owner, 2026-12-27: move to FFmpeg 8.1.5 if it's out with both by mid-January, else patch our build (a rebuild of every platform, and a release)
   - Status: Open; decide by 2027-01-15
 
+- dav1d 1.6.0 in the native build (issue #95), in the same rebuild as the two CVEs above
+  - Why: the build pins dav1d 1.5.5 (tools/native/build-ffmpeg.sh); upstream.yml opened #95 for 1.6.0. Any edit to build-ffmpeg.sh rebuilds every platform's FFmpeg, and a change to the native build is a release, so one rebuild and one release carry both (the owner, 2026-12-30). Checked by the AV1 tests against ffmpeg's frames
+  - Status: Open
+
 - Move to FFmpeg 9's libraries (FFmpeg.AutoGen 9, Native packages on 9.0.x)
   - Why: it waited for opencv-python's Linux wheels to bundle FFmpeg 9, since ShotDetector's scenedetect parity needs OpenCV's FFmpeg (the owner, 2026-10-14); 5.1.0.95 (2026-11-17) does (libavcodec 63). The NVD gives 9.0 as the fix for some CVEs listed against 8.1. It drops system FFmpeg 8 in-process, so how, and as which version, is the owner's decision first. ShotDetector's backlog has the same row
   - Status: Open
