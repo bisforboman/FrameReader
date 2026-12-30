@@ -11,8 +11,8 @@ FrameReader__Libraries=/path/to/ffmpeg-8-shared/lib dotnet run --project example
 
 Options: the rules and thresholds [below](#from-spans-to-cuts) (`--min-gap 2`, `--sound agree`, ...), `--write
 recordings` (write each recording into that folder as `recording-01.dv` and on, the capture's extension), `--as avi`
-(their container instead: FrameReader.Native's FFmpeg has no raw `dv` muxer, so write a .dv capture's recordings as
-`avi` or `mkv`, the DV frames unchanged).
+(their container instead, for an editor that doesn't take raw .dv: `avi` or `mkv`, the DV frames unchanged). Writing
+.dv needs FrameReader.Native 2.27.0 or later, or another FFmpeg build with the `dv` muxer.
 
 ```json
 {
@@ -94,8 +94,8 @@ with the sound going on, a noisy still, dark grey) and compare the spans with th
 ## Writing the recordings
 
 `--write` (`TapeScan.Write`) copies each recording with `Remux.Copy`, `Start` and `End` at its edges: the file
-`ffmpeg -ss START -to END -i capture -c copy recording` writes, which the tests check byte for byte on the DV and FFV1
-tapes. A stream copy starts at a keyframe, so a recording is exact only where every frame is one:
+`ffmpeg -ss START -to END -i capture -c copy recording` writes, which the tests check byte for byte on the DV tape
+(as .dv and as .avi) and the FFV1 one. A stream copy starts at a keyframe, so a recording is exact only where every frame is one:
 
 - **DV, MJPEG, FFV1 with `-g 1`** (as archives encode it): exact, the recording's frames and no others.
 - **FFV1 by default**: a keyframe every 12 frames (FFV1's frames between reuse the coder's state), so a recording
