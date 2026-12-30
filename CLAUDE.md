@@ -100,7 +100,7 @@ ShotDetector's main against it first: ci.yml's `shotdetector` job), and a breaki
   builds, formats and tests them.
 - `benchmarks/FrameReader.Benchmarks`: against FFMpegCore and the ffmpeg executable (frame-reader-bench.yml).
 - `tools/`: `native/build-ffmpeg.sh`, `changelog.py`, `media.py` (pinned real-world media), `nightly-issue.sh`,
-  `vulnerable-packages.py`, `native_cves.py` (native-cves.yml), `true_peak_reference.py` (LoudnessMeterTests' reference true peaks).
+  `vulnerable-packages.py`, `native_cves.py` (native-cves.yml; a CVE that doesn't affect our build goes in `native_cves_not_affected.json`), `true_peak_reference.py` (LoudnessMeterTests' reference true peaks).
 - `.github/workflows`: `ci.yml`, `release.yml`, `native.yml` (our FFmpeg build, which the others call),
   `realworld-audio.yml` (nightly), `frame-reader-bench.yml` (weekly), `upstream.yml` (weekly: an issue per newer
   FFmpeg, linked library, BtbN build or StyleBro), `codeql.yml`, `dependabot-auto-merge.yml`,

@@ -12,7 +12,18 @@ Prints one line per affecting CVE; with --json, writes them for .github/workflow
 the body of its standing summary issue (every affecting CVE). Each finding says whether the NVD knows the affected
 range (an exact version or version bounds; "range unknown" when it lists every version of the product, as it does
 until a CVE is analysed or when no fixed version is recorded) and the first fixed version when it gives one. The
-workflow opens an issue of its own only for a high or critical CVE whose range is known. NVD_API_KEY (optional) raises NVD's rate limit; without it a request goes every 6 s.
+workflow opens an issue of its own only for a high or critical CVE whose range is known.
+
+tools/native_cves_not_affected.json lists the CVEs judged not to affect our build; the summary shows them apart, with
+the reason, and they get no issue. Each entry has the CVE's "id" and one reason, checked against the build script on
+every run, so a judgement lapses (the CVE counts again) when the build changes under it:
+  "fixed_in": "8.1.4", "fix": "FFmpeg commit ..."   fixed in a release the NVD's range doesn't record; holds from that
+                                                    release on, within its branch (8.1.x)
+  "not_built": ["filter=v360"]                      the parts it needs, by configure's names ("filter=x" for
+                                                    --enable-filter=x, "vaapi" for --enable-vaapi); holds while the
+                                                    script enables none of them
+
+NVD_API_KEY (optional) raises NVD's rate limit; without it a request goes every 6 s.
 --nvd-json reads a saved NVD response for every product instead of asking the NVD (tests).
 """
 import argparse
@@ -25,6 +36,7 @@ import urllib.parse
 import urllib.request
 
 SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "native", "build-ffmpeg.sh")
+NOT_AFFECTED = os.path.join(os.path.dirname(os.path.abspath(__file__)), "native_cves_not_affected.json")
 NVD = "https://services.nvd.nist.gov/rest/json/cves/2.0"
 
 
@@ -126,6 +138,46 @@ def affecting(vulnerabilities, vendor, product, version):
     return hits
 
 
+def configured(script=SCRIPT):
+    """What the build script's configure options enable and disable, on any platform: "filter=scale" for
+    --enable-filter=scale, "libdav1d" for --enable-libdav1d. Comment lines don't count."""
+    text = "\n".join(line for line in open(script, encoding="utf-8").read().splitlines()
+                     if not line.lstrip().startswith("#"))
+    enabled, disabled = set(), set()
+    for verb, name, values in re.findall(r"--(enable|disable)-([a-z0-9][a-z0-9_-]*)(?:=([\w,-]+))?", text):
+        names = [f"{name}={v}" for v in values.split(",")] if values else [name]
+        (enabled if verb == "enable" else disabled).update(names)
+    return enabled, disabled
+
+
+def load_not_affected(path=NOT_AFFECTED):
+    """The judged CVEs by id; stops on an entry that isn't one id with one reason."""
+    entries = {}
+    for e in json.load(open(path, encoding="utf-8")):
+        cve = e.get("id", "")
+        fixed, not_built = set(e) == {"id", "fixed_in", "fix"}, set(e) == {"id", "not_built"}
+        if not re.match(r"^CVE-\d{4}-\d{4,}$", cve) or cve in entries or not (fixed or not_built and e["not_built"]):
+            sys.exit(f"{path}: not one CVE with one reason, or there twice: {e}")
+        entries[cve] = e
+    return entries
+
+
+def not_affected(entry, version, enabled, disabled):
+    """(reason, "") when the judgement holds for the version and options we build, ("", why it lapsed) when not."""
+    if "fixed_in" in entry:
+        since = entry["fixed_in"]
+        if _version_key(version)[:2] != _version_key(since)[:2] or _cmp(version, since) < 0:
+            return "", f"fixed in {since}, which says nothing about {version}"
+        return f"fixed in {since} ({entry['fix']})", ""
+    for part in entry["not_built"]:
+        kind, _, value = part.partition("=")
+        # Off by default only where the script turns the whole kind off: --disable-filters, or --disable-autodetect
+        # for the libraries and hardware APIs configure looks for.
+        if part in enabled or (f"{kind}s" if value else "autodetect") not in disabled:
+            return "", f"the build may have {part} now"
+    return "not built: " + ", ".join(entry["not_built"]), ""
+
+
 def _severity(cve):
     metrics = cve.get("metrics", {})
     for key in ("cvssMetricV40", "cvssMetricV31", "cvssMetricV30", "cvssMetricV2"):
@@ -147,31 +199,36 @@ def summary(findings, listed):
         return (SEVERITY_ORDER.get(f["severity"].split()[0], 4), f["published"])
 
     def row(f):
-        fixed = f["fixed_in"] or "?"
+        fixed = f["not_affected"] or f["fixed_in"] or "?"
         only = " (Linux)" if f["linux_only"] else ""
         return (f"| [{f['id']}](https://nvd.nist.gov/vuln/detail/{f['id']}) | {f['component']} {f['version']}{only}"
                 f" | {f['severity']} | {fixed} | {f['published']} |")
 
     head = "| CVE | Ships | Severity | Fixed in | Published |\n| --- | --- | --- | --- | --- |"
+    judged_head = head.replace("Fixed in", "Why not")
+    judged = [f for f in findings if f["not_affected"]]
+    open_ones = [f for f in findings if not f["not_affected"]]
     groups = [
         ("High and critical, range known (each has an issue of its own)",
-         [f for f in findings if f["range_known"] and f["actionable"]]),
-        ("Medium and low, range known", [f for f in findings if f["range_known"] and not f["actionable"]]),
+         [f for f in open_ones if f["range_known"] and f["actionable"]], head),
+        ("Medium and low, range known", [f for f in open_ones if f["range_known"] and not f["actionable"]], head),
         ("Range unknown (the NVD lists every version: not analysed yet, or no fixed version recorded)",
-         [f for f in findings if not f["range_known"]]),
+         [f for f in open_ones if not f["range_known"]], head),
+        ("Judged not to affect our build (tools/native_cves_not_affected.json)", judged, judged_head),
     ]
     out = ["Known CVEs in what FrameReader.Native ships, at the versions tools/native/build-ffmpeg.sh pins, from the "
            "NVD (native-cves.yml; refreshed weekly, this text is replaced each time). " + listed,
            "",
            "A CVE here may not reach FrameReader: our build has only some of FFmpeg's decoders, demuxers, filters and "
            "protocols (build-ffmpeg.sh's configure line). SECURITY.md's times apply to the ones that do. A row "
-           "leaves the list when the pin moves past it or the NVD changes its range.",
+           "leaves the list when the pin moves past it or the NVD changes its range; one judged not to affect our build "
+           "goes in tools/native_cves_not_affected.json, with the reason, and moves to the last table.",
            ""]
     if not findings:
         out.append("None.")
-    for title, rows in groups:
+    for title, rows, columns in groups:
         if rows:
-            out += [f"## {title}: {len(rows)}", "", head] + [row(f) for f in sorted(rows, key=rank)] + [""]
+            out += [f"## {title}: {len(rows)}", "", columns] + [row(f) for f in sorted(rows, key=rank)] + [""]
     return "\n".join(out)
 
 
@@ -210,6 +267,8 @@ def main():
     args = ap.parse_args()
     key = os.environ.get("NVD_API_KEY", "")
     findings, listed = [], []
+    judgements = load_not_affected()
+    enabled, disabled = configured(args.script)
     for name, version, vendor, product, linux_only in products(args.script):
         if args.nvd_json:
             vulns = json.load(open(args.nvd_json, encoding="utf-8"))["vulnerabilities"]
@@ -217,17 +276,25 @@ def main():
             vulns = fetch(vendor, product, key)
         hits = affecting(vulns, vendor, product, version)
         print(f"{name} {version} (cpe:2.3:a:{vendor}:{product}): {len(vulns)} CVEs listed, {len(hits)} affect it")
-        listed.append(f"{name} {version}: {len(hits)}")
+        judged = 0
         for cve, known, fixed in hits:
             desc = next((d["value"] for d in cve.get("descriptions", []) if d.get("lang") == "en"), "")
             sev = _severity(cve)
+            reason, lapsed = (not_affected(judgements[cve["id"]], version, enabled, disabled)
+                              if cve["id"] in judgements else ("", ""))
+            if lapsed:
+                print(f"::warning::{cve['id']} was judged not to affect us, and counts again: {lapsed}")
+            judged += bool(reason)
             f = {"id": cve["id"], "component": name, "version": version, "linux_only": linux_only,
                  "severity": sev, "published": cve.get("published", "")[:10], "description": desc,
                  "range_known": known, "fixed_in": fixed,
-                 "actionable": known and sev.split()[0] in ("HIGH", "CRITICAL")}
+                 "not_affected": reason,
+                 "actionable": known and not reason and sev.split()[0] in ("HIGH", "CRITICAL")}
             findings.append(f)
             print(f"  {f['id']} ({sev}, published {f['published']}, "
-                  f"{'fixed in ' + fixed if fixed else 'range known' if known else 'range unknown'})")
+                  f"{'fixed in ' + fixed if fixed else 'range known' if known else 'range unknown'})"
+                  f"{'; not affected, ' + reason if reason else ''}")
+        listed.append(f"{name} {version}: {len(hits)}" + (f" ({judged} judged not to affect our build)" if judged else ""))
     if args.json:
         with open(args.json, "w", encoding="utf-8") as fh:
             json.dump(findings, fh, indent=1)

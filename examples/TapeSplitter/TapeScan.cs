@@ -139,8 +139,9 @@ public static class TapeScan
     /// <summary>
     /// Writes each of <paramref name="report"/>'s recordings as a file of its own, by stream copy (<see cref="Remux.Copy"/>
     /// with a start and an end: ffmpeg's <c>-ss S -to E -i IN -c copy OUT</c>): <c>recording-01</c> and on, with the
-    /// capture's extension or <paramref name="extension"/>. FrameReader.Native's FFmpeg has no raw <c>dv</c> muxer, so
-    /// with it a .dv capture's recordings go into another container (<c>.avi</c>, <c>.mkv</c>), the DV frames unchanged. Exact for a capture whose every frame is a keyframe (DV, MJPEG, FFV1 with <c>-g 1</c>); from the
+    /// capture's extension or <paramref name="extension"/>. A .dv capture's recordings are .dv files too (FrameReader.Native
+    /// has the raw <c>dv</c> muxer since 2.27.0), or go into another container (<c>.avi</c>, <c>.mkv</c>), the DV frames
+    /// unchanged. Exact for a capture whose every frame is a keyframe (DV, MJPEG, FFV1 with <c>-g 1</c>); from the
     /// keyframe before the start for MPEG-2 and H.264.
     /// </summary>
     /// <param name="path">The capture <paramref name="report"/> is of.</param>
