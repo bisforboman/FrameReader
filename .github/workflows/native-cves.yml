@@ -4,8 +4,8 @@ name: Native CVEs
 # libwebp; OpenSSL on Linux), at the versions tools/native/build-ffmpeg.sh pins, looked up in the NVD
 # (tools/native_cves.py). Every CVE that affects a pinned version goes in one standing issue, "Native CVEs
 # (FrameReader.Native)", whose text each run replaces. A high or critical one whose affected range the NVD knows also
-# gets an issue of its own, once (open or closed: closing one as "not affected" after a look keeps it from coming
-# back); the first run found 121 for FFmpeg 8.1.3, which an issue each would have buried
+# gets an issue of its own, once (open or closed), unless tools/native_cves_not_affected.json says why it doesn't
+# affect our build; the first run found 121 for FFmpeg 8.1.3, which an issue each would have buried
 # (docs/decisions/2026-11-27-security-policy.md). NuGet's audit, vulnerable-packages.yml and Dependabot see
 # NuGet advisories only. SECURITY.md says how fast a fix ships. On a PR that changes the check, a dry run (no issues).
 # NVD_API_KEY (an optional repository secret) raises the NVD's rate limit.
@@ -16,6 +16,7 @@ on:
   pull_request:
     paths:
       - tools/native_cves.py
+      - tools/native_cves_not_affected.json
       - .github/workflows/native-cves.yml
 
 permissions:
@@ -79,7 +80,7 @@ jobs:
           > $(jq -r .description <<<"$f" | tr '\n' ' ')
 
           What to do (SECURITY.md: a fix for high and critical within 30 days of an upstream fix, others within 90):
-          - [ ] Does it reach FrameReader? Our build has only some of FFmpeg's decoders, demuxers, filters and protocols (tools/native/build-ffmpeg.sh's configure line). If not, close this issue as not planned, saying why.
+          - [ ] Does it reach FrameReader? Our build has only some of FFmpeg's decoders, demuxers, filters and protocols (tools/native/build-ffmpeg.sh's configure line). If not, add it to \`tools/native_cves_not_affected.json\` with the reason and close this issue as not planned.
           - [ ] If it does: move the pin in \`tools/native/build-ffmpeg.sh\` to a release with the fix (the upstream check's issue for it, if any, has the steps), or apply the upstream patch if there is no release yet.
           - [ ] A patch release of FrameReader.Native, whose CHANGELOG entry names $id; a GitHub security advisory if it was exploitable through FrameReader.
           EOF

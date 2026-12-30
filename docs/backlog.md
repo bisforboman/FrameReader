@@ -23,10 +23,6 @@ Status: **Open**, **In progress**, **Maybe**; finished rows (in backlog-done.md)
   - Why: it waited for opencv-python's Linux wheels to bundle FFmpeg 9, since ShotDetector's scenedetect parity needs OpenCV's FFmpeg (the owner, 2026-10-14); 5.1.0.95 (2026-11-17) does (libavcodec 63). The NVD gives 9.0 as the fix for some CVEs listed against 8.1. It drops system FFmpeg 8 in-process, so how, and as which version, is the owner's decision first. ShotDetector's backlog has the same row
   - Status: Open
 
-- native_cves.py: a checked-in list of CVEs judged not to reach our build, each with its reason, which the weekly check shows apart and files no issue for
-  - Why: most FFmpeg CVEs are in filters, encoders and hardware paths our build leaves out, or need a 32-bit or big-endian machine; without a record each is judged again, and they fill the 10 issues a run that ones that do reach us need. The 2026-12-27 triage left 16 high or critical ones with no issue for its next runs to file: six fixed in 8.1.4 (CVE-2026-135737 to 135740, 135742, 135743; the NVD's range doesn't say so) and ten in filters we don't build (CVE-2026-151019, 151021, 151025, 151029, 151034 to 151036, 151040 to 151042)
-  - Status: Open
-
 - The tape splitter: .dv recordings from a .dv capture with FrameReader.Native's `dv` muxer
   - Why: the native build has the raw `dv` muxer since the rebuild with zlib 1.4 (#22), released in 2.27.0 (2026-11-22), but examples/TapeSplitter's README, `TapeScan`'s doc comment and its test still say it has none and send a .dv capture's recordings into AVI (`--as avi`). Say .dv works, and test `--write` of a DV capture as .dv against ffmpeg's files. Left out of #22 because issue #23's session was editing the splitter then
   - Status: Open
