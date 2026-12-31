@@ -96,6 +96,17 @@ public class ImageEncoderTests
             return path;
         }
 
+        if (parts[1].StartsWith("exif ", StringComparison.Ordinal))
+        {
+            // One JPEG with an Exif orientation, as every frame of a video.
+            string jpg = Path.Combine(dir, "exif.jpg");
+            Run(["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=320x240:r=25:d=0.04", .. parts[0].Split(' '), jpg]);
+            File.WriteAllBytes(jpg, RotationTests.WithExifOrientation(File.ReadAllBytes(jpg), parts[1][5] - '0'));
+            Run(["-v", "error", "-y", "-loop", "1", "-i", jpg, "-c", "copy", "-t", "0.2",
+                .. parts[2].Split(' ', StringSplitOptions.RemoveEmptyEntries), path]);
+            return path;
+        }
+
         string plain = Path.Combine(dir, "plain-" + Path.GetFileNameWithoutExtension(name) + ".mkv");
         Run(["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=320x240:r=25:d=0.2", .. parts[0].Split(' '), plain]);
         Run(["-v", "error", "-y", .. parts[1].Split(' ', StringSplitOptions.RemoveEmptyEntries), "-i", plain, "-c", "copy",
@@ -188,6 +199,7 @@ public class ImageEncoderTests
             sources.Add("interlaced.mpg", "-c:v mpeg2video -flags +ilme+ildct -top 1 -pix_fmt yuv420p");
             sources.Add("rotated180.mov", "-c:v ffv1 -pix_fmt yuv420p|-display_rotation 180|");
             sources.Add("rotated270.mov", "-c:v ffv1 -pix_fmt yuv420p -aspect 16:9|-display_rotation 270|");
+            sources.Add("exif.mkv", "-c:v mjpeg -pix_fmt yuvj420p|exif 6|"); // turned by the frame's own matrix, its Exif kept
             sources.Add("gray.mkv", "-c:v ffv1 -pix_fmt gray");
             sources.Add("gray10.mkv", "-c:v ffv1 -pix_fmt gray10le");
             sources.Add("rgb48.mkv", "-c:v ffv1 -pix_fmt gbrp12le");

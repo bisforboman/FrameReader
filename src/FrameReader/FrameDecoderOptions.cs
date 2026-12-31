@@ -58,7 +58,8 @@ public sealed record FrameDecoderOptions
     public const long DefaultMaxPixels = 8192L * 8192;
 
     /// <summary>
-    /// Apply the stream's display matrix (rotation, flips) to the frames as ffmpeg's autorotate does (the default);
+    /// Apply the display matrix (rotation, flips) of the stream, or of a frame that has its own (a JPEG's Exif
+    /// orientation, an H.264 or HEVC stream's SEI), to the frames as ffmpeg's autorotate does (the default);
     /// false: the frames as coded, as <c>-noautorotate</c> (to rotate after converting, as OpenCV does).
     /// </summary>
     public bool Autorotate { get; init; } = true;

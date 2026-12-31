@@ -57,9 +57,13 @@ public sealed unsafe class FrameDecoder : IDisposable
     bool[][]? _rRows; // per plane: rows computed for the current output frame
 
     // The display matrix applied as ffmpeg's autorotate does: transpose (its dir, -1 for none), then hflip, vflip. The
-    // oriented frame is swapped in as _frame until the next frame.
-    readonly int _transpose = -1;
-    readonly bool _hflip, _vflip;
+    // oriented frame is swapped in as _frame until the next frame. The matrix is each frame's own (the stream's, which the
+    // decoder puts on its frames, or the picture's: a JPEG's Exif orientation, an H.264 SEI), so it can change.
+    readonly bool _autorotate;
+    readonly int[] _matrix = new int[9]; // the one the three below are for, once _matrixRead
+    bool _matrixRead;
+    int _transpose = -1;
+    bool _hflip, _vflip;
     AVFrame* _oriented;
     bool _swapped;
 
@@ -212,15 +216,12 @@ public sealed unsafe class FrameDecoder : IDisposable
             _frame = ffmpeg.av_frame_alloc();
             if (deinterlace)
                 _decoded = ffmpeg.av_frame_alloc();
-            if (o.Autorotate)
-                (_transpose, _hflip, _vflip) = Orientation(st->codecpar);
-            if (_transpose >= 0 || _hflip || _vflip)
-            {
-                // ffmpeg's command line orients before the -vf chain, so before yadif; here it would come after.
-                if (deinterlace)
-                    throw new FrameReaderException(FrameReaderError.DecodeFailed, "Deinterlacing rotated or flipped video isn't supported in-process.");
-                _oriented = ffmpeg.av_frame_alloc();
-            }
+            _autorotate = o.Autorotate;
+            var sd = ffmpeg.av_packet_side_data_get(st->codecpar->coded_side_data,
+                st->codecpar->nb_coded_side_data,
+                AVPacketSideDataType.AV_PKT_DATA_DISPLAYMATRIX);
+            if (_autorotate && sd != null && sd->size >= 36)
+                SetOrientation((int*)sd->data); // what isn't supported is refused here, before the first frame
         }
         catch
         {
@@ -230,17 +231,28 @@ public sealed unsafe class FrameDecoder : IDisposable
     }
 
     /// <summary>
-    /// What ffmpeg's command line inserts for the stream's display matrix (fftools' autorotate): transpose=clock (dir 1),
+    /// Sets what ffmpeg's command line inserts for a display matrix (fftools' autorotate): transpose=clock (dir 1),
     /// cclock (2), cclock_flip (0) or clock_flip (3) for 90 and 270 degrees, hflip and vflip for 180, vflip for 0.
     /// </summary>
-    static (int Transpose, bool HFlip, bool VFlip) Orientation(AVCodecParameters* par)
+    void SetOrientation(int* matrix)
     {
-        var sd = ffmpeg.av_packet_side_data_get(par->coded_side_data, par->nb_coded_side_data, AVPacketSideDataType.AV_PKT_DATA_DISPLAYMATRIX);
-        if (sd == null || sd->size < 36)
-            return (-1, false, false);
+        var given = new ReadOnlySpan<int>(matrix, 9);
+        if (_matrixRead && given.SequenceEqual(_matrix))
+            return;
         var m = default(int_array9);
         for (uint i = 0; i < 9; i++)
-            m[i] = ((int*)sd->data)[i];
+            m[i] = matrix[i];
+        (_transpose, _hflip, _vflip) = Orientation(m);
+
+        // ffmpeg's command line orients before the -vf chain, so before yadif; here it would come after.
+        if (_deinterlace && (_transpose >= 0 || _hflip || _vflip))
+            throw new FrameReaderException(FrameReaderError.DecodeFailed, "Deinterlacing rotated or flipped video isn't supported in-process.");
+        given.CopyTo(_matrix);
+        _matrixRead = true;
+    }
+
+    static (int Transpose, bool HFlip, bool VFlip) Orientation(int_array9 m)
+    {
         double theta = -Math.Round(ffmpeg.av_display_rotation_get(in m)); // get_rotation
         theta -= 360 * Math.Floor(theta / 360 + 0.9 / 360);
         if (Math.Abs(theta - 90) < 1)
@@ -393,6 +405,7 @@ public sealed unsafe class FrameDecoder : IDisposable
         _unreferenced?.Restart();
         lock (_leftOut)
             _leftOut.Clear(); // decoded again from here
+        (_matrixRead, _transpose, _hflip, _vflip) = (false, -1, false, false); // as an ffmpeg run that starts here
         _draining = _done = false;
         return ret;
     }
@@ -410,13 +423,29 @@ public sealed unsafe class FrameDecoder : IDisposable
             SwapOriented();
         if (!NextFrame())
             return false;
-        if (_oriented != null)
+        if (_autorotate)
+            Autorotate();
+        return true;
+    }
+
+    /// <summary>
+    /// Turns the frame as its display matrix says, and takes the matrix off it, as ffmpeg's command line does once its
+    /// graph applies it: left on, an encoder would write it as an Exif orientation and viewers would turn the picture again.
+    /// </summary>
+    void Autorotate()
+    {
+        var sd = ffmpeg.av_frame_get_side_data(_frame, AVFrameSideDataType.AV_FRAME_DATA_DISPLAYMATRIX);
+        if (sd != null && sd->size >= 36)
+            SetOrientation((int*)sd->data); // a frame without one is turned as the last that had one: ffmpeg keeps it too
+        if (_transpose >= 0 || _hflip || _vflip)
         {
+            if (_oriented == null)
+                _oriented = ffmpeg.av_frame_alloc();
             Orient();
             SwapOriented();
         }
 
-        return true;
+        ffmpeg.av_frame_remove_side_data(_frame, AVFrameSideDataType.AV_FRAME_DATA_DISPLAYMATRIX);
     }
 
     void SwapOriented()
