@@ -119,10 +119,95 @@ public class RotationTests
         }
     }
 
+    // A picture's own display matrix, which the stream doesn't have: a JPEG's Exif orientation, every one of the eight.
+    [Theory]
+    [InlineData("yuvj420p", 61, 37)]
+    [InlineData("yuvj444p", 48, 32)]
+    public void ExifOrientationTurnsAsFfmpeg(string format, int width, int height)
+    {
+        if (Libs is null)
+            return;
+        string dir = Directory.CreateTempSubdirectory("framereader-exif-").FullName;
+        try
+        {
+            string plain = Path.Combine(dir, "plain.jpg"), turned = Path.Combine(dir, "turned.jpg");
+            Run("-f", "lavfi", "-i", "testsrc2=s=320x240", "-vf", $"scale={width}:{height}", "-frames:v", "1", "-pix_fmt", format, plain);
+            for (int orientation = 1; orientation <= 8; orientation++)
+            {
+                File.WriteAllBytes(turned, WithExifOrientation(File.ReadAllBytes(plain), orientation));
+                Assert.Equal(orientation >= 5 ? (height, width) : (width, height), SameAsFfmpeg(turned, format));
+            }
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+        }
+    }
+
+    // An H.264 stream's display orientation SEI: on every frame, from its middle on, or only until there (ffmpeg then goes
+    // on turning). A quarter turn from the middle on would change ffmpeg's output size, which it then scales back.
+    [Theory]
+    [InlineData("turned", 90)]
+    [InlineData("turned", 180)]
+    [InlineData("plain,turned", 180)]
+    [InlineData("turned,plain", 90)]
+    public void DisplayOrientationSeiTurnsAsFfmpeg(string clips, int degrees)
+    {
+        if (Libs is null)
+            return;
+        string dir = Directory.CreateTempSubdirectory("framereader-sei-").FullName;
+        try
+        {
+            foreach (string clip in new[] { "plain", "turned" })
+            {
+                string[] sei = clip == "turned" ? ["-bsf:v", $"h264_metadata=display_orientation=insert:rotate={degrees}"] : [];
+                Run(["-f", "lavfi", "-i", "testsrc2=s=128x96:r=25:d=0.4", "-pix_fmt", "yuv420p", "-c:v", "libx264", "-g", "1", .. sei, Path.Combine(dir, clip + ".h264")]);
+            }
+
+            string joined = Path.Combine(dir, "joined.h264");
+            File.WriteAllBytes(joined, [.. clips.Split(',').SelectMany(c => File.ReadAllBytes(Path.Combine(dir, c + ".h264")))]);
+            Assert.Equal(degrees == 90 ? (96, 128) : (128, 96), SameAsFfmpeg(joined, "yuv420p"));
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+        }
+    }
+
+    /// <summary>Asserts that every frame is ffmpeg's; the last one's size.</summary>
+    static (int Width, int Height) SameAsFfmpeg(string path, string format)
+    {
+        string expected = path + ".yuv";
+        Run("-i", path, "-f", "rawvideo", "-pix_fmt", format, expected);
+        using var decoder = new FrameDecoder(path);
+        var decoded = new MemoryStream();
+        var size = (0, 0);
+        while (decoder.Next())
+        {
+            using var frame = decoder.TakeFrame();
+            Write(decoded, frame, format);
+            size = (frame.Width, frame.Height);
+        }
+
+        Assert.True(File.ReadAllBytes(expected).AsSpan().SequenceEqual(decoded.ToArray()), $"{Path.GetFileName(path)} {format}: frames differ from ffmpeg's");
+        return size;
+    }
+
+    /// <summary>The JPEG with an Exif segment that holds an orientation (1 to 8) and nothing else.</summary>
+    internal static byte[] WithExifOrientation(byte[] jpeg, int orientation) =>
+    [
+        0xFF, 0xD8, // SOI
+        0xFF, 0xE1, 0, 34, .. "Exif\0\0"u8,
+        .. "II*\0"u8, 8, 0, 0, 0, // a little-endian TIFF, its first IFD at 8
+        1, 0, 0x12, 0x01, 3, 0, 1, 0, 0, 0, (byte)orientation, 0, 0, 0, // one entry: 0x0112, one SHORT
+        0, 0, 0, 0, // no next IFD
+        .. jpeg.AsSpan(2),
+    ];
+
     static void Write(MemoryStream to, DecodedFrame frame, string format)
     {
         int bytes = format.EndsWith("le", StringComparison.Ordinal) ? 2 : 1, planes = format.StartsWith("gray", StringComparison.Ordinal) ? 1 : 3;
-        int shift = format.StartsWith("yuv420", StringComparison.Ordinal) ? 1 : 0;
+        int shift = format.Contains("420", StringComparison.Ordinal) ? 1 : 0;
         for (int p = 0; p < planes; p++)
         {
             int w = p == 0 ? frame.Width : -((-frame.Width) >> shift), h = p == 0 ? frame.Height : -((-frame.Height) >> shift);
