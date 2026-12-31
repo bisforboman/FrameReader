@@ -43,6 +43,10 @@ Status: **Open**, **In progress**, **Maybe**; finished rows (in backlog-done.md)
   - Why: it's false for every Stream (`_io == null`), so `VideoFrameReader`'s look-ahead (`TryReadForwardTo`, `ReadAt`) skips ahead less on a FileStream or MemoryStream than on the same file's path, though since #11 such a stream seeks as the file does; needs the look-ahead's tests run on a seekable Stream too
   - Status: Open
 
+- Quarter turns of 4:2:2, as ffmpeg's autorotate does them (converted to 4:4:4 before the transpose), checked byte for byte against it
+  - Why: they are refused (`FrameReaderException`), and since #108 that includes cameras' 4:2:2 JPEGs with an Exif orientation, not only videos (docs/decisions/2026-12-31-exif-quarter-turns-of-422.md)
+  - Status: Open
+
 ## Waiting
 
 - FFmpeg 9's libraries, beside FFmpeg 8's (FFmpeg.AutoGen 8 and 9, Native packages on 9.x), as 3.0.0
