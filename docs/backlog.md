@@ -19,10 +19,6 @@ Status: **Open**, **In progress**, **Maybe**; finished rows (in backlog-done.md)
   - Why: the build pins dav1d 1.5.5 (tools/native/build-ffmpeg.sh); upstream.yml opened #95 for 1.6.0. Any edit to build-ffmpeg.sh rebuilds every platform's FFmpeg, and a change to the native build is a release, so one rebuild and one release carry both (the owner, 2026-12-30). Checked by the AV1 tests against ffmpeg's frames
   - Status: Open
 
-- Move to FFmpeg 9's libraries (FFmpeg.AutoGen 9, Native packages on 9.0.x)
-  - Why: it waited for opencv-python's Linux wheels to bundle FFmpeg 9, since ShotDetector's scenedetect parity needs OpenCV's FFmpeg (the owner, 2026-10-14); 5.1.0.95 (2026-11-17) does (libavcodec 63). The NVD gives 9.0 as the fix for some CVEs listed against 8.1. It drops system FFmpeg 8 in-process, so how, and as which version, is the owner's decision first. ShotDetector's backlog has the same row
-  - Status: Open
-
 - The mutation entries for FrameReader's quirks: Invoke-Mutations.ps1 and the entries of ShotDetector's tools/mutation/mutations.psd1 whose Project is tests/FrameReader.Tests, with a workflow
   - Why: each reproduced ffmpeg quirk keeps a test that fails when its guard is broken; in ShotDetector's repository those entries no longer find their files
   - Status: Open
@@ -48,6 +44,10 @@ Status: **Open**, **In progress**, **Maybe**; finished rows (in backlog-done.md)
   - Status: Open
 
 ## Waiting
+
+- FFmpeg 9's libraries, beside FFmpeg 8's (FFmpeg.AutoGen 8 and 9, Native packages on 9.x), as 3.0.0
+  - Why: OpenCV's wheels bundle FFmpeg 9 since opencv-python 5.1, but ShotDetector's results on 8.1 are identical to scenedetect's on it, and no high or critical CVE listed against 8.1.4 reaches our build. What it would bring is a system FFmpeg 9 in-process. A trial compiled unchanged; its failures, the CVE count and the plan: ShotDetector's docs/ffmpeg-9.md
+  - Status: Waiting (the owner, 2026-12-31: stay on 8.1 until FFmpeg 8.1 stops getting security fixes, scenedetect's frames from OpenCV start to differ from ours, or users ask for a system FFmpeg 9 in-process; ShotDetector's docs/decisions/2026-12-30-ffmpeg-8-and-9.md)
 
 - The owner files the FFmpeg yadif report (docs/ffmpeg-yadif-16bit-report.md)
   - Why: FFmpeg 8.1's x86 yadif at 9-16 bits races between slice threads, so every run gives another picture; FrameReader runs it on one thread there, which a fix upstream would make unneeded. A public post from the owner's account: theirs to file, never a session's
